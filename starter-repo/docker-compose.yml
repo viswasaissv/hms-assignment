@@ -1,0 +1,57 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hms
+      POSTGRES_PASSWORD: hms
+      POSTGRES_DB: hms
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./seed/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ./seed/data.sql:/docker-entrypoint-initdb.d/02_data.sql
+      - ./seed/app_schema.sql:/docker-entrypoint-initdb.d/03_app_schema.sql
+      - ./seed/rls.sql:/docker-entrypoint-initdb.d/04_rls.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hms -d hms"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+  mock_ota:
+    build:
+      context: .
+      dockerfile: Dockerfile.ota
+    ports:
+      - "9000:9000"
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://hms:hms@db:5432/hms
+      OTA_BASE_URL: http://mock_ota:9000
+    depends_on:
+      db:
+        condition: service_healthy
+      mock_ota:
+        condition: service_started
+    volumes:
+      - ./kb:/app/kb:ro
+      - ./seed:/app/seed:ro
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_BACKEND_URL: http://localhost:8000
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend

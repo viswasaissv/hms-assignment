@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+pydantic
+psycopg2-binary
+sqlparse
+httpx
+pytest
+pytest-asyncio
